@@ -42,11 +42,15 @@ export class Store implements IStore {
   defaultPolicy: Permission = "rw";
 
   allowedToRead(key: string): boolean {
-    throw new Error("Method not implemented.");
+    const permission = this.getPermission(key);
+
+    return permission === "r" || permission === "rw";
   }
 
   allowedToWrite(key: string): boolean {
-    throw new Error("Method not implemented.");
+    const permission = this.getPermission(key);
+
+    return permission === "rw";
   }
 
   read(path: string): StoreResult {
