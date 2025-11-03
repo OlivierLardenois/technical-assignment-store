@@ -64,4 +64,21 @@ export class Store implements IStore {
   entries(): JSONObject {
     throw new Error("Method not implemented.");
   }
+
+  private getPermission(key: string): Permission {
+    let proto = this;
+
+    while (proto) {
+      const permissions = permissionsRegistry.get(proto);
+      const permission = permissions?.get(key);
+
+      if (permission) {
+        return permission;
+      }
+
+      proto = Object.getPrototypeOf(proto);
+    }
+
+    return this.defaultPolicy;
+  }
 }
