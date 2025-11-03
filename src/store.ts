@@ -20,7 +20,22 @@ export interface IStore {
   entries(): JSONObject;
 }
 
-export function Restrict(...params: unknown[]): any {
+const permissionsRegistry = new WeakMap<object, Map<string, Permission>>()
+
+export function Restrict(providedPermission?: Permission) {
+  return (target: Store, key: string) => {
+    const permission = providedPermission ?? target.defaultPolicy
+    const targetPermissions = permissionsRegistry.get(target)
+
+    if (!targetPermissions) {
+      const permissions = new Map<string, Permission>()
+      permissions.set(key, permission)
+
+      permissionsRegistry.set(target, permissions)
+    } else {
+      targetPermissions.set(key, permission)
+    }
+  };
 }
 
 export class Store implements IStore {
