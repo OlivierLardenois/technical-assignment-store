@@ -146,6 +146,14 @@ export class Store implements IStore {
     return Object.fromEntries(filteredEntries)
   }
 
+  /**
+   * Resolves the effective permission for a given property key.
+   * 
+   * This method walks up the prototype chain of the current Store instance,
+   * checking the permissionsRegistry for an explicit permission for the key
+   * at each level. If a permission is found, it is returned immediately.
+   * If no explicit permission is found in the chain, the store's defaultPolicy is returned.
+   */
   private getPermission(key: string): Permission {
     let proto = this;
 
