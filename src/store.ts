@@ -22,6 +22,10 @@ export interface IStore {
 
 const permissionsRegistry = new WeakMap<object, Map<string, Permission>>()
 
+const isJSONObject = ((value: StoreValue): value is JSONObject => {
+  return value?.constructor === Object
+})
+
 export function Restrict(providedPermission?: Permission) {
   return (target: Store, key: string) => {
     const permission = providedPermission ?? target.defaultPolicy
@@ -39,6 +43,8 @@ export function Restrict(providedPermission?: Permission) {
 }
 
 export class Store implements IStore {
+  static STORE_PROPERTIES = Object.getOwnPropertyNames(Store.prototype);
+
   defaultPolicy: Permission = "rw";
 
   allowedToRead(key: string): boolean {
@@ -50,23 +56,94 @@ export class Store implements IStore {
   allowedToWrite(key: string): boolean {
     const permission = this.getPermission(key);
 
-    return permission === "rw";
+    return permission === "w" || permission === "rw";
   }
 
   read(path: string): StoreResult {
-    throw new Error("Method not implemented.");
+    const keys = path.split(":");
+    let current: any = this;
+
+    for (const [i, key] of keys.entries()) {
+      if (!current.allowedToRead(key)) {
+        throw new Error(`Not allowed to read key "${key}"`);
+      }
+      if (this.isStoreProperty(key)) {
+        throw new Error(`Cannot read store property "${key}"`);
+      }
+
+      const isLastKey = i === keys.length - 1;
+      const entry = current[key] instanceof Function ? current[key]() : current[key]
+
+      if (isLastKey) {
+        return entry
+      }
+
+      current = entry
+
+      if (!(current instanceof Store)) {
+        throw new Error(`Invalid path segment "${key}" on non-store object`);
+      }
+    }
+
+    return undefined
   }
 
   write(path: string, value: StoreValue): StoreValue {
-    throw new Error("Method not implemented.");
+    const keys = path.split(":");
+    let current: any = this;
+
+    for (const [i, key] of keys.entries()) {
+      if (this.isStoreProperty(key)) {
+        throw new Error(`Cannot write to reserved store property "${key}"`);
+      }
+
+      const isLastKey = i === keys.length - 1;
+
+      if (isLastKey) {
+        if (!current.allowedToWrite(key)) {
+          throw new Error(`Not allowed to write key "${key}"`);
+        }
+
+        if (isJSONObject(value)) {
+          const nestedStore = new Store();
+          nestedStore.defaultPolicy = current.defaultPolicy
+          nestedStore.writeEntries(value);
+          current[key] = nestedStore;
+        } else {
+          current[key] = value;
+        }
+
+        return current[key]
+      } else if (current[key] === undefined) {
+        if (!current.allowedToWrite(key)) {
+          throw new Error(`Not allowed to write key "${key}"`);
+        }
+
+        const store = new Store()
+        store.defaultPolicy = current.defaultPolicy
+        current[key] = store
+      }
+
+      current = current[key]
+
+      if (!(current instanceof Store)) {
+        throw new Error(`Invalid path segment "${key}" on non-store object`);
+      }
+    }
+
+    return value
   }
 
   writeEntries(entries: JSONObject): void {
-    throw new Error("Method not implemented.");
+    Object.entries(entries).forEach(([key, value]) => this.write(key, value))
   }
 
   entries(): JSONObject {
-    throw new Error("Method not implemented.");
+    const filteredEntries = Object.entries(this).filter(([key]) =>
+      this.allowedToRead(key) && !Store.STORE_PROPERTIES.includes(key)
+    )
+
+    return Object.fromEntries(filteredEntries)
   }
 
   private getPermission(key: string): Permission {
@@ -84,5 +161,9 @@ export class Store implements IStore {
     }
 
     return this.defaultPolicy;
+  }
+
+  private isStoreProperty(key: string): boolean {
+    return Store.STORE_PROPERTIES.includes(key);
   }
 }
